@@ -1,9 +1,7 @@
 //! This module contains some supplemental functions for dealing with errors.
 
 use libc::c_void;
-use llvm_sys::core::{
-    LLVMGetDiagInfoDescription, LLVMGetDiagInfoSeverity, LLVMInstallEVMStackErrorHandler, LLVMStackErrorHandlerEVM,
-};
+use llvm_sys::core::{LLVMGetDiagInfoDescription, LLVMGetDiagInfoSeverity};
 use llvm_sys::error_handling::{LLVMInstallFatalErrorHandler, LLVMResetFatalErrorHandler};
 use llvm_sys::prelude::LLVMDiagnosticInfoRef;
 use llvm_sys::LLVMDiagnosticSeverity;
@@ -26,17 +24,14 @@ pub fn reset_fatal_error_handler() {
     unsafe { LLVMResetFatalErrorHandler() }
 }
 
-/// Sets the callback for handling EVM stack-too-deep errors.
-#[cfg(all(feature = "llvm21-1", feature = "target-evm"))]
-pub fn install_stack_error_handler(handler: LLVMStackErrorHandlerEVM) {
-    unsafe { LLVMInstallEVMStackErrorHandler(handler) }
-}
-
-pub(crate) struct DiagnosticInfo {
+/// A diagnostic that LLVM passes to the handler set with `Context::set_evm_spill_area_handler`.
+#[derive(Debug)]
+pub struct DiagnosticInfo {
     diagnostic_info: LLVMDiagnosticInfoRef,
 }
 
 impl DiagnosticInfo {
+    /// Wraps the diagnostic a handler receives, which is valid only during that call.
     pub unsafe fn new(diagnostic_info: LLVMDiagnosticInfoRef) -> Self {
         DiagnosticInfo { diagnostic_info }
     }
@@ -45,8 +40,17 @@ impl DiagnosticInfo {
         unsafe { LLVMGetDiagInfoDescription(self.diagnostic_info) }
     }
 
-    pub(crate) fn severity_is_error(&self) -> bool {
+    /// Returns whether the diagnostic is an error.
+    pub fn severity_is_error(&self) -> bool {
         self.severity() == LLVMDiagnosticSeverity::LLVMDSError
+    }
+
+    /// Returns the size of the spill area of an EVM module, if the diagnostic reports it.
+    #[cfg(all(feature = "llvm21-1", feature = "target-evm"))]
+    pub fn get_evm_spill_area_size(&self) -> Option<u64> {
+        let mut size = 0;
+        let is_spill_area = unsafe { llvm_sys::core::LLVMGetEVMSpillAreaSize(self.diagnostic_info, &mut size) };
+        (is_spill_area != 0).then_some(size)
     }
 
     fn severity(&self) -> LLVMDiagnosticSeverity {
