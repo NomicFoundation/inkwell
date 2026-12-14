@@ -399,6 +399,15 @@ impl ContextImpl {
     ) {
         unsafe { LLVMContextSetDiagnosticHandler(self.0, Some(handler), void_ptr) }
     }
+
+    #[cfg(all(feature = "llvm21-1", feature = "target-evm"))]
+    fn set_evm_spill_area_handler(
+        &self,
+        handler: extern "C" fn(LLVMDiagnosticInfoRef, *mut c_void),
+        void_ptr: *mut c_void,
+    ) {
+        unsafe { llvm_sys::core::LLVMContextSetEVMSpillAreaHandler(self.0, Some(handler), void_ptr) }
+    }
 }
 
 impl PartialEq<Context> for ContextRef<'_> {
@@ -1305,6 +1314,19 @@ impl Context {
         void_ptr: *mut c_void,
     ) {
         self.context.set_diagnostic_handler(handler, void_ptr)
+    }
+
+    /// Sets a diagnostic handler that passes only the spill area of an EVM module to `handler`,
+    /// with `void_ptr` as its second argument, and leaves every other diagnostic to LLVM, which
+    /// exits on an error.
+    #[cfg(all(feature = "llvm21-1", feature = "target-evm"))]
+    #[inline]
+    pub fn set_evm_spill_area_handler(
+        &self,
+        handler: extern "C" fn(LLVMDiagnosticInfoRef, *mut c_void),
+        void_ptr: *mut c_void,
+    ) {
+        self.context.set_evm_spill_area_handler(handler, void_ptr)
     }
 }
 
